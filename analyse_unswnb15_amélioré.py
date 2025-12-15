@@ -290,16 +290,23 @@ def train_random_forest(X_train, y_train):
     return rf_classifier
 
 
-def train_isolation_forest(X_train, attack_rate):
-    """Entraîne un modèle Isolation Forest avec gestion du taux d'attaque élevé"""
+def train_isolation_forest(X_train, y_train, attack_rate):
+    """Entraîne un modèle Isolation Forest seulement sur les paquets bénins"""
     print("\n" + "=" * 40)
-    print("🏝️ ENTRAÎNEMENT DE L'ISOLATION FOREST")
+    print("🏝️ ENTRAÎNEMENT DE L'ISOLATION FOREST (BENIGN ONLY)")
     print("=" * 40)
 
-    # Pour Isolation Forest, on a deux options:
-    # 1. Si attack_rate > 0.5, on utilise 'auto' (détecte automatiquement)
-    # 2. Ou on peut utiliser une valeur fixe comme 0.1 pour détecter les vraies anomalies
+    # Séparer les données bénignes des attaques
+    X_train_benign = X_train[y_train == 0]
 
+    print(f"Données totales d'entraînement: {X_train.shape[0]}")
+    print(f"Données bénignes pour l'entraînement: {X_train_benign.shape[0]}")
+    print(f"Données d'attaque exclues de l'entraînement: {(y_train == 1).sum()}")
+
+    # Calculer le taux d'anomalie attendu dans les données de test
+    # C'est le ratio d'attaques dans les données de test
+    # Note: Pour Isolation Forest entraîné seulement sur des données normales,
+    # le paramètre contamination peut être estimé comme le taux d'anomalies attendu
     if attack_rate > 0.5:
         print(f"⚠️ Taux d'attaque élevé ({attack_rate:.3f}) > 0.5, utilisation de 'auto' pour contamination")
         contamination = 'auto'
@@ -312,14 +319,13 @@ def train_isolation_forest(X_train, attack_rate):
         contamination=contamination,
         random_state=42,
         n_jobs=-1,
-
     )
 
-    print("Entraînement de l'Isolation Forest en cours...")
+    print("Entraînement de l'Isolation Forest sur les données bénignes uniquement...")
 
-    # Isolation Forest s'entraîne seulement sur X (pas besoin de y)
-    isolation_forest.fit(X_train)
-    print("✅ Isolation Forest entraîné avec succès!")
+    # Isolation Forest s'entraîne seulement sur les données bénignes
+    isolation_forest.fit(X_train_benign)
+    print("✅ Isolation Forest entraîné uniquement sur les données bénignes avec succès!")
 
     return isolation_forest
 
@@ -438,8 +444,8 @@ def run_machine_learning_pipeline(X_train, y_train, X_test, y_test, attack_rate_
     }
 
     # 3. Isolation Forest (seulement si le taux d'attaque est raisonnable)
-    if attack_rate_train <= 0.5: #a changé plutards vers 0.5
-        iso_model = train_isolation_forest(X_train, attack_rate_train)
+    if attack_rate_train <= 0.7:
+        iso_model = train_isolation_forest(X_train, y_train, attack_rate_train)
         iso_accuracy, iso_predictions = evaluate_isolation_forest(iso_model, X_test, y_test)
 
         results['Isolation Forest'] = {
@@ -452,7 +458,6 @@ def run_machine_learning_pipeline(X_train, y_train, X_test, y_test, attack_rate_
         print(f"\n⚠️ Isolation Forest non utilisé car taux d'attaque ({attack_rate_train:.3f}) > 0.5")
         print("   Isolation Forest fonctionne mieux avec contamination <= 0.5")
         print("   Pour les données très déséquilibrées, utilisez les modèles supervisés")
-
     # Comparaison des modèles
     if len(results) > 1:
         compare_models(results)
